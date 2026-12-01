@@ -22,7 +22,10 @@
 //     on just its 8 build trades. So one extra $100 slice — the satellite —
 //     trades the chop around the core's 20-bar mean: it sells when the log
 //     price sits 10 bps or more above that mean and buys back when it falls
-//     5 bps below it, or after 30 bars out. It only runs while the bot is
+//     5 bps below it, or after 30 bars out — but the timeout buy-back never
+//     chases a rip: if the price is still at or above the +10 bps rip line
+//     it stays out and waits for a dip instead of buying the top it just
+//     sold. It only runs while the bot is
 //     behind the pace the guardrail needs (filled trades < bars/12 + 12), so
 //     in a choppy window where the core already flips often the satellite
 //     stays out and costs nothing. The satellite is trend-independent: it
@@ -112,7 +115,9 @@ await runBars({
     const barsSeen = state.seq;
 
     // Satellite state machine: sell the rip, buy the dip (or after a
-    // timeout out), but only while the filled-trade pace needs it.
+    // timeout out), but only while the filled-trade pace needs it. The
+    // timeout buy-back never chases a rip: if the price is still at or
+    // above the rip line, stay out and wait for a dip.
     const paceNeeded = barsSeen / 12 + PACE_BUFFER;
     const satAllowed = tradesFilled < paceNeeded;
     if (satIn && devBps >= SAT_RIP_BPS) {
@@ -121,7 +126,7 @@ await runBars({
     } else if (
       !satIn &&
       satAllowed &&
-      (devBps <= SAT_DIP_BPS || (satOutSince >= 0 && barsSeen - satOutSince >= SAT_TIMEOUT_BARS))
+      (devBps <= SAT_DIP_BPS || (satOutSince >= 0 && barsSeen - satOutSince >= SAT_TIMEOUT_BARS && devBps < SAT_RIP_BPS))
     ) {
       satIn = true;
     }
